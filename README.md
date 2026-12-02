@@ -377,7 +377,9 @@ No GitHub Pages setup, no separate hosting account. It works by pushing the buil
 (which stays gitignored on `master`, same as always) to a dedicated `dist` branch — orphan history,
 force-pushed on every run, so that branch never accumulates history or diverges from what CI just
 built — then hitting jsDelivr's purge endpoint for the changed files so the CDN doesn't keep serving
-a stale cached copy for its usual cache lifetime.
+a stale cached copy for its usual cache lifetime. jsDelivr takes a little while to notice that the
+branch moved, so the workflow waits before purging and then checks that the CDN serves the new
+`index.js`, purging again until it does; the step fails if it still doesn't after about five minutes.
 
 A few things worth knowing:
 

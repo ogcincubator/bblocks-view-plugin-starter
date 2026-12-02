@@ -44,10 +44,23 @@ jobs:
           git push origin dist-publish:dist --force
 
       - name: Purge jsDelivr cache
+        # dist/ no longer exists at this point, so work from the published copy
+        working-directory: /tmp/dist-out
         run: |
-          # dist/ no longer exists at this point, so list the published copy
-          cd /tmp/dist-out
-          for f in $(find . -type f); do
-            path="${f#./}"
-            curl -fsS "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@dist/${path}" || true
+          # jsDelivr caches which commit @dist points to, so a purge right after the push can
+          # re-cache the old files. Wait, purge, and check that the CDN serves this build's
+          # index.js (the only file without a content hash), retrying before giving up.
+          cdn="https://cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}@dist"
+          for attempt in 1 2 3 4 5; do
+            sleep 60
+            for f in $(find . -type f); do
+              curl -fsS -o /dev/null "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@dist/${f#./}" || true
+            done
+            if curl -fsS "${cdn}/index.js" | cmp -s - index.js; then
+              echo "jsDelivr serves the new index.js"
+              exit 0
+            fi
+            echo "Attempt ${attempt}: jsDelivr still serves an old index.js"
           done
+          echo "::error::jsDelivr still serves an old index.js after 5 attempts; purge ${cdn}/index.js by hand"
+          exit 1
